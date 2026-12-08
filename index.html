@@ -44,7 +44,10 @@ var URL_DEFECTO = 'https://script.google.com/a/educa.madrid.org/macros/s/AKfycbz
 var JSQR = ['https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js', 'https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js'];
 var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
 var ENLACE = (function () { var x = /[?&]c=([0-9a-fA-F]{32})(?:[&#]|$)/.exec(location.search); return x ? x[1].toLowerCase() : ''; })();
-if (ENLACE) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+var SES_P = (function () { var x = /[?&]s=([A-Za-z0-9_\-]{1,40})(?:[&#]|$)/.exec(location.search); return x ? x[1] : ''; })();   // sesión elegida desde la App
+var VOLVER = (function () { var x = /[?&]v=([^&#]+)/.exec(location.search), u = ''; try { u = x ? decodeURIComponent(x[1]) : ''; } catch (e) {} return /^https:\/\/script\.google\.com\/(a\/[A-Za-z0-9.\-]+\/)?macros\/s\/[A-Za-z0-9_\-]+\/exec$/.test(u) ? u : ''; })();
+if (VOLVER) { try { LS.set('esc_vol', VOLVER); } catch (e) {} } else { try { VOLVER = LS.get('esc_vol') || ''; } catch (e) {} }
+if (ENLACE || SES_P) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
 var m = document.getElementById('m'), S = { url: LS.get('esc_url') || URL_DEFECTO, tok: LS.get('esc_tok') || '', ses: LS.get('esc_ses') || '', rol: LS.get('esc_rol') || '' }, cam = null;
 
 function h(t, a) {
@@ -107,6 +110,11 @@ function sesiones(dia) {
       var rec = todas.filter(function (x) { return x.id === S.ses; })[0] || (todas.length === 1 ? todas[0] : null);
       if (rec) { var tk = ENLACE; ENLACE = ''; S.ses = rec.id; LS.set('esc_ses', rec.id); escaner(rec, tk); return; }
       if (!todas.length) { ENLACE = ''; pantalla(h('div', { class: 'al' }, 'Ahora mismo no hay ninguna sesión abierta para registrar asistencia. El QR no se ha registrado.'), h('button', { class: 'sec', type: 'button', onclick: function () { sesiones(); } }, 'Actualizar')); return; }
+    }
+    if (SES_P) {                                    // se llegó desde el botón «Escanear con cámara» de la App
+      var pid = SES_P; SES_P = '';
+      var el = todas.filter(function (x) { return x.id === pid; })[0];
+      if (el) { S.ses = el.id; LS.set('esc_ses', el.id); escaner(el, ''); return; }
     }
     var dias = []; todas.forEach(function (x) { if (dias.indexOf(x.f) < 0) dias.push(x.f); });
     var sel = h('select', { id: 'd', 'aria-label': 'Día' });
@@ -186,7 +194,8 @@ function escaner(ses, token) {
   }
   var f = h('form', { class: 'fila', onsubmit: function (ev) { ev.preventDefault(); var v = cod.value; cod.value = ''; registrar(v, false); } }, cod, h('button', { type: 'submit' }, 'Registrar'));
   pantalla(h('div', { class: 'card' }, h('b', {}, ses.t), h('span', { class: 'mu' }, ses.hi + '–' + ses.hf + ' · ' + ses.au), cont), res, video, est, h('div', {}, h('label', {}, 'Si no se lee el QR, teclea el código'), f), lista,
-    h('div', { class: 'fila' }, h('button', { class: 'sec', type: 'button', onclick: function () { sesiones(); } }, 'Cambiar de sesión'), h('button', { class: 'sec', type: 'button', onclick: salir }, 'Cerrar sesión')));
+    h('div', { class: 'fila' }, h('button', { class: 'sec', type: 'button', onclick: function () { sesiones(); } }, 'Cambiar de sesión'), h('button', { class: 'sec', type: 'button', onclick: salir }, 'Cerrar sesión')),
+    VOLVER ? h('p', {}, h('a', { href: VOLVER, id: 'volver' }, 'Volver a la App')) : null);
   recarga();
   if (token) registrar(token, false);
   var btnCam = h('button', { class: 'sec', type: 'button' }, 'Activar la cámara de esta página');
