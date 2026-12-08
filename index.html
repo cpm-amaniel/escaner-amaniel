@@ -97,8 +97,11 @@ function login() {
 function fechaCorta(f) { var x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f || ''); return x ? x[3] + '/' + x[2] : (f || ''); }
 function sesiones(dia) {
   pantalla(h('p', { class: 'mu' }, 'Cargando sesiones…'));
+  var primero = S.rol ? Promise.resolve() : api('yo').then(function (d) { S.rol = d.rol === 'admin' ? 'admin' : 'profesor'; LS.set('esc_rol', S.rol); });   // sesión abierta con una versión anterior de la página
+  primero.then(function () {
   var admin = S.rol === 'admin';
-  api('asistSesiones', { dia: admin ? '*' : '' }).then(function (r) {
+  return api('asistSesiones', { dia: admin ? '*' : '' }); }).then(function (r) {
+    var admin = S.rol === 'admin';
     var todas = r.ses.filter(function (x) { return x.abierta; });
     if (ENLACE) {                                   // se llegó leyendo un QR con la cámara normal del móvil
       var rec = todas.filter(function (x) { return x.id === S.ses; })[0] || (todas.length === 1 ? todas[0] : null);
