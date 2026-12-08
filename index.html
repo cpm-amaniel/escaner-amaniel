@@ -16,6 +16,8 @@ label{font-weight:600;font-size:.92rem;display:block;margin-bottom:4px}
 input,select{width:100%;min-height:46px;font:inherit;padding:8px 12px;border:1.5px solid var(--ln);border-radius:10px;background:#fff}
 button{font:inherit;min-height:46px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--bd);background:var(--bd);color:#fff;font-weight:600;cursor:pointer}
 button.sec{background:#fff;color:var(--bd)}
+a.grande{display:flex;align-items:center;justify-content:center;gap:8px;min-height:58px;padding:12px 18px;border-radius:12px;background:var(--bd);color:#fff;font-weight:700;font-size:1.1rem;text-decoration:none;text-align:center}
+button.salir{background:#fff;color:#b3261e;border-color:#b3261e}
 button.sm{min-height:40px;padding:6px 12px;font-size:.9rem}
 button:disabled{opacity:.5}
 .card{border:1px solid var(--ln);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
@@ -130,7 +132,7 @@ function sesiones(dia) {
       dias.length > 1 && admin ? h('div', {}, h('label', { for: 'd' }, 'Día'), sel) : null,
       ab.length ? ab.map(function (x) { return h('div', { class: 'card' }, h('b', {}, x.t), h('span', { class: 'mu' }, fechaCorta(x.f) + ' · ' + x.hi + '–' + x.hf + ' · ' + x.au + ' · Presentes: ' + x.pres + (x.ip ? ' de ' + x.insc + ' inscritos' : '')), h('button', { type: 'button', onclick: function () { S.ses = x.id; LS.set('esc_ses', x.id); var tk = ENLACE; ENLACE = ''; escaner(x, tk); } }, ENLACE ? 'Registrar aquí' : 'Escanear aquí')); })
         : h('div', { class: 'al' }, 'Ahora mismo no hay ninguna sesión abierta para registrar asistencia.' + (admin ? '' : ' El profesorado puede registrar desde 1 hora antes del inicio hasta 2 horas después del final de cada sesión (lo fija coordinación).')),
-      h('button', { class: 'sec', type: 'button', onclick: function () { sesiones(dia); } }, 'Actualizar'), h('button', { class: 'sec', type: 'button', onclick: salir }, 'Cerrar sesión'));
+      h('button', { class: 'sec', type: 'button', onclick: function () { sesiones(dia); } }, 'Actualizar'), h('button', { class: 'salir', type: 'button', onclick: salir }, 'Salir (cerrar mi sesión)'));
   }).catch(function (e) { if (!tratar(e)) pantalla(h('div', { class: 'al' }, e.message), h('button', { type: 'button', onclick: function () { sesiones(); } }, 'Reintentar'), h('button', { class: 'sec', type: 'button', onclick: ajustes }, 'Ajustes')); });
 }
 
@@ -193,9 +195,8 @@ function escaner(ses, token) {
     }).catch(function (e) { if (!tratar(e)) pintar('er', 'No registrado', e.message); }).then(function () { ocupado = false; });
   }
   var f = h('form', { class: 'fila', onsubmit: function (ev) { ev.preventDefault(); var v = cod.value; cod.value = ''; registrar(v, false); } }, cod, h('button', { type: 'submit' }, 'Registrar'));
-  pantalla(h('div', { class: 'card' }, h('b', {}, ses.t), h('span', { class: 'mu' }, ses.hi + '–' + ses.hf + ' · ' + ses.au), cont), res, video, est, h('div', {}, h('label', {}, 'Si no se lee el QR, teclea el código'), f), lista,
-    h('div', { class: 'fila' }, h('button', { class: 'sec', type: 'button', onclick: function () { sesiones(); } }, 'Cambiar de sesión'), h('button', { class: 'sec', type: 'button', onclick: salir }, 'Cerrar sesión')),
-    VOLVER ? h('p', {}, h('a', { href: VOLVER, id: 'volver' }, 'Volver a la App')) : null);
+  pantalla(VOLVER ? h('a', { href: VOLVER, id: 'volver', class: 'grande' }, '← Volver a la App') : null, h('div', { class: 'card' }, h('b', {}, ses.t), h('span', { class: 'mu' }, ses.hi + '–' + ses.hf + ' · ' + ses.au), cont), res, video, est, h('div', {}, h('label', {}, 'Si no se lee el QR, teclea el código'), f), lista,
+    h('div', { class: 'fila' }, h('button', { class: 'sec', type: 'button', onclick: function () { sesiones(); } }, 'Cambiar de sesión'), h('button', { class: 'salir', type: 'button', onclick: salir }, 'Salir (cerrar mi sesión)')));
   recarga();
   if (token) registrar(token, false);
   var btnCam = h('button', { class: 'sec', type: 'button' }, 'Activar la cámara de esta página');
