@@ -56,13 +56,14 @@ function h(t, a) {
 function plano(a) { return a.reduce(function (o, x) { return o.concat(Array.isArray(x) ? plano(x) : [x]); }, []); }
 function pantalla() { if (cam) { cam.parar(); cam = null; } m.replaceChildren.apply(m, plano([].slice.call(arguments)).filter(Boolean)); }
 function api(a, p) {
+  var estado = '';
   return fetch(S.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: a, p: p || {}, t: S.tok }), redirect: 'follow', credentials: 'omit' })
-    .then(function (r) { return r.text(); })
+    .then(function (r) { estado = 'HTTP ' + r.status + (r.redirected ? ' (redirigida)' : ''); return r.text(); }, function (e) { throw new Error('No se puede conectar con la App (' + (e && e.message ? e.message : 'sin detalle') + '). Comprueba la conexión y la dirección en «Ajustes».'); })
     .then(function (t) {
-      var o; try { o = JSON.parse(t); } catch (e) { throw new Error('La App no ha respondido como se esperaba. Revisa la dirección en «Ajustes» (debe acabar en /exec) y que la App esté publicada.'); }
-      if (!o.ok) { var e = new Error(o.msg || 'Error'); e.code = o.code; throw e; }
+      var o; try { o = JSON.parse(t); } catch (e) { throw new Error('La App no ha respondido como se esperaba (' + estado + '). Empieza por: «' + String(t).replace(/\s+/g, ' ').slice(0, 120) + '». Revisa la dirección en «Ajustes» y que la App esté publicada con acceso «Cualquier usuario».'); }
+      if (!o || o.ok !== true) { var e = new Error((o && o.msg) || ('Respuesta inesperada de la App (' + estado + '): ' + String(t).replace(/\s+/g, ' ').slice(0, 160))); e.code = o && o.code; throw e; }
       return o.data;
-    }, function () { throw new Error('No se puede conectar con la App. Comprueba la conexión y la dirección en «Ajustes».'); });
+    });
 }
 function salir() { S.tok = ''; S.ses = ''; LS.del('esc_tok'); LS.del('esc_ses'); login(); }
 function tratar(e) { if (e && e.code === 'SESION') { salir(); return true; } return false; }
