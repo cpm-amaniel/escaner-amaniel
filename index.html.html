@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10aebf">
+<title>Todo Amaniel · Escáner de asistencia</title>
+<style>
+:root{--b:#10aebf;--bd:#0a6f7b;--bt:#e3f4f6;--tx:#14282c;--mu:#4d6368;--ln:#d5e0e2;--ok:#14502b;--er:#7a1a14}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--tx);background:#fff}
+header{background:var(--bd);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header h1{font-size:1.05rem;margin:0}
+main{max-width:520px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+label{font-weight:600;font-size:.92rem;display:block;margin-bottom:4px}
+input,select{width:100%;min-height:46px;font:inherit;padding:8px 12px;border:1.5px solid var(--ln);border-radius:10px;background:#fff}
+button{font:inherit;min-height:46px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--bd);background:var(--bd);color:#fff;font-weight:600;cursor:pointer}
+button.sec{background:#fff;color:var(--bd)}
+button.sm{min-height:40px;padding:6px 12px;font-size:.9rem}
+button:disabled{opacity:.5}
+.card{border:1px solid var(--ln);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.mu{color:var(--mu);font-size:.9rem}
+.res{border-radius:14px;padding:16px;border:2px solid transparent;background:var(--bt);color:#0b4f58;display:flex;flex-direction:column;gap:4px}
+.res b{font-size:1.3rem}
+.res.ok{background:#e4f4ea;color:var(--ok);border-color:#2e9b5b}
+.res.av{background:#fff1dc;color:#6b3d00;border-color:#e0a030}
+.res.er{background:#fdecea;color:var(--er);border-color:#c0392b}
+.fila{display:flex;gap:8px;flex-wrap:wrap}
+.fila>*{flex:1 1 auto}
+video{width:100%;max-height:55vh;border-radius:14px;background:#000;object-fit:cover}
+.al{background:#fdecea;color:var(--er);padding:12px;border-radius:10px}
+[hidden]{display:none!important}
+.item{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--ln)}
+</style>
+</head>
+<body>
+<header><h1>Todo Amaniel · Escáner</h1><button class="sec sm" id="bAjustes" type="button">Ajustes</button></header>
+<main id="m"></main>
+<script>
+(function () {
+'use strict';
+// Dirección de la App (la de /exec). Se puede cambiar desde «Ajustes» y se guarda en este móvil.
+var URL_DEFECTO = 'https://script.google.com/a/educa.madrid.org/macros/s/AKfycbzpy-AvMFJb9yBkLY0XfMo4SwmT9OFg9Tu7ZZiwYF00P6GMDgr2Hxk6zNM7paXSSYex/exec';
+var JSQR = ['https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js', 'https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js'];
+var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
+var ENLACE = (function () { var x = /[?&]c=([0-9a-fA-F]{32})(?:[&#]|$)/.exec(location.search); return x ? x[1].toLowerCase() : ''; })();
+if (ENLACE) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+var m = document.getElementById('m'), S = { url: LS.get('esc_url') || URL_DEFECTO, tok: LS.get('esc_tok') || '', ses: LS.get('esc_ses') || '' }, cam = null;
+
+function h(t, a) {
+  var e = document.createElement(t); a = a || {};
+  Object.keys(a).forEach(function (k) { if (k.indexOf('on') === 0) e[k] = a[k]; else if (k === 'class') e.className = a[k]; else if (a[k] === true) e.setAttribute(k, ''); else if (a[k] !== false && a[k] != null) e.setAttribute(k, a[k]); });
+  for (var i = 2; i < arguments.length; i++) { var c = arguments[i]; [].concat(c).forEach(function (x) { if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(String(x))); }); }
+  return e;
+}
+function plano(a) { return a.reduce(function (o, x) { return o.concat(Array.isArray(x) ? plano(x) : [x]); }, []); }
+function pantalla() { if (cam) { cam.parar(); cam = null; } m.replaceChildren.apply(m, plano([].slice.call(arguments)).filter(Boolean)); }
+function api(a, p) {
+  return fetch(S.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: a, p: p || {}, t: S.tok }), redirect: 'follow', credentials: 'omit' })
+    .then(function (r) { return r.text(); })
+    .then(function (t) {
+      var o; try { o = JSON.parse(t); } catch (e) { throw new Error('La App no ha respondido como se esperaba. Revisa la dirección en «Ajustes» (debe acabar en /exec) y que la App esté publicada.'); }
+      if (!o.ok) { var e = new Error(o.msg || 'Error'); e.code = o.code; throw e; }
+      return o.data;
+    }, function () { throw new Error('No se puede conectar con la App. Comprueba la conexión y la dirección en «Ajustes».'); });
+}
+function salir() { S.tok = ''; S.ses = ''; LS.del('esc_tok'); LS.del('esc_ses'); login(); }
+function tratar(e) { if (e && e.code === 'SESION') { salir(); return true; } return false; }
+
+/* ---- Ajustes ---- */
+function ajustes() {
+  var inp = h('input', { id: 'u', type: 'url', value: S.url, autocomplete: 'off' });
+  pantalla(h('h2', {}, 'Ajustes'), h('div', {}, h('label', { for: 'u' }, 'Dirección de la App (acaba en /exec)'), inp),
+    h('p', { class: 'mu' }, 'Usa la misma dirección que la App, con /a/educa.madrid.org.'),
+    h('button', { type: 'button', onclick: function () { var v = inp.value.trim(); if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(v)) { alert('La dirección debe empezar por https://script.google.com/ y acabar en /exec'); return; } S.url = v; LS.set('esc_url', v); salir(); } }, 'Guardar'),
+    h('button', { class: 'sec', type: 'button', onclick: function () { S.tok ? sesiones() : login(); } }, 'Volver'));
+}
+document.getElementById('bAjustes').onclick = ajustes;
+
+/* ---- Acceso ---- */
+function login() {
+  var tipo = h('select', { id: 't' }, h('option', { value: 'profesor' }, 'Profesorado'), h('option', { value: 'admin' }, 'Coordinación'));
+  var em = h('input', { id: 'e', type: 'email', autocomplete: 'username', value: LS.get('esc_em') || '' }), pw = h('input', { id: 'p', type: 'password', autocomplete: 'current-password' });
+  var er = h('div', { class: 'al', hidden: true, role: 'alert' });
+  var bt = h('button', { type: 'submit' }, 'Entrar');
+  var f = h('form', { class: 'card', onsubmit: function (ev) {
+    ev.preventDefault(); bt.disabled = true; er.hidden = true;
+    api('loginStaff', { tipo: tipo.value, email: em.value, password: pw.value }).then(function (d) {
+      S.tok = d.token || d.t || ''; LS.set('esc_tok', S.tok); LS.set('esc_em', em.value); sesiones();
+    }).catch(function (e) { er.textContent = e.message; er.hidden = false; bt.disabled = false; });
+  } }, h('div', {}, h('label', { for: 't' }, 'Entro como'), tipo), h('div', {}, h('label', { for: 'e' }, 'Correo institucional'), em), h('div', {}, h('label', { for: 'p' }, 'Contraseña'), pw), er, bt);
+  pantalla(h('h2', {}, 'Identifícate'), h('p', { class: 'mu' }, 'Es la misma contraseña de la App para profesorado o coordinación.'), f);
+}
+
+/* ---- Elegir sesión ---- */
+function sesiones() {
+  pantalla(h('p', { class: 'mu' }, 'Cargando sesiones…'));
+  api('asistSesiones', { dia: '' }).then(function (r) {
+    var ab = r.ses.filter(function (x) { return x.abierta; });
+    if (ENLACE) {                                   // se llegó leyendo un QR con la cámara normal del móvil
+      var rec = ab.filter(function (x) { return x.id === S.ses; })[0] || (ab.length === 1 ? ab[0] : null);
+      if (rec) { var tk = ENLACE; ENLACE = ''; S.ses = rec.id; LS.set('esc_ses', rec.id); escaner(rec, tk); return; }
+      if (!ab.length) { ENLACE = ''; pantalla(h('div', { class: 'al' }, 'Ahora mismo no hay ninguna sesión abierta para registrar asistencia. El QR no se ha registrado.'), h('button', { class: 'sec', type: 'button', onclick: sesiones }, 'Actualizar')); return; }
+    }
+    pantalla(h('h2', {}, 'Elige la sesión'),
+      ab.length ? ab.map(function (x) { return h('div', { class: 'card' }, h('b', {}, x.t), h('span', { class: 'mu' }, x.hi + '–' + x.hf + ' · ' + x.au + ' · Presentes: ' + x.pres + (x.ip ? ' de ' + x.insc + ' inscritos' : '')), h('button', { type: 'button', onclick: function () { S.ses = x.id; LS.set('esc_ses', x.id); var tk = ENLACE; ENLACE = ''; escaner(x, tk); } }, ENLACE ? 'Registrar aquí' : 'Escanear aquí')); })
+        : h('div', { class: 'al' }, 'Ahora mismo no hay ninguna sesión abierta para registrar asistencia.'),
+      h('button', { class: 'sec', type: 'button', onclick: sesiones }, 'Actualizar'), h('button', { class: 'sec', type: 'button', onclick: salir }, 'Cerrar sesión'));
+  }).catch(function (e) { if (!tratar(e)) pantalla(h('div', { class: 'al' }, e.message), h('button', { type: 'button', onclick: sesiones }, 'Reintentar'), h('button', { class: 'sec', type: 'button', onclick: ajustes }, 'Ajustes')); });
+}
+
+/* ---- Cámara ---- */
+function cargarJsqr(i) {
+  i = i || 0;
+  return new Promise(function (res, rej) {
+    if (window.jsQR) return res(window.jsQR);
+    if (i >= JSQR.length) return rej(new Error('No se ha podido cargar el lector de QR (hace falta conexión).'));
+    var s = document.createElement('script'); s.src = JSQR[i]; s.onload = function () { window.jsQR ? res(window.jsQR) : cargarJsqr(i + 1).then(res, rej); }; s.onerror = function () { cargarJsqr(i + 1).then(res, rej); };
+    document.head.appendChild(s);
+  });
+}
+function iniciarCamara(video, alLeer) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('Este navegador no permite usar la cámara en esta página. Abre la dirección con Chrome (Android) o Safari (iPhone).'));
+  return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false }).then(function (stream) {
+    var timer = null, activo = true, det = null;
+    var parar = function () { activo = false; if (timer) clearInterval(timer); stream.getTracks().forEach(function (t) { t.stop(); }); try { video.srcObject = null; } catch (e) {} };
+    video.setAttribute('playsinline', ''); video.muted = true; video.srcObject = stream;
+    return video.play().then(function () {
+      if ('BarcodeDetector' in window) { try { det = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; } }
+      return det ? null : cargarJsqr();
+    }).then(function (jsqr) {
+      var cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }), ult = '', ultT = 0, ocup = false;
+      timer = setInterval(function () {
+        if (!activo) return; if (!video.isConnected) { parar(); return; } if (ocup || video.readyState < 2) return; ocup = true;
+        var fin = function (txt) { ocup = false; if (txt && (txt !== ult || Date.now() - ultT > 3500)) { ult = txt; ultT = Date.now(); alLeer(txt); } };
+        try {
+          if (det) { det.detect(video).then(function (r) { fin(r && r.length ? r[0].rawValue : ''); }, function () { fin(''); }); }
+          else { var w = video.videoWidth, hh = video.videoHeight; if (!w || !hh) { ocup = false; return; } var k = Math.min(1, 640 / w); cv.width = Math.round(w * k); cv.height = Math.round(hh * k); cx.drawImage(video, 0, 0, cv.width, cv.height); var im = cx.getImageData(0, 0, cv.width, cv.height), q = jsqr(im.data, im.width, im.height, { inversionAttempts: 'dontInvert' }); fin(q ? q.data : ''); }
+        } catch (e) { ocup = false; }
+      }, 250);
+      return { parar: parar, motor: det ? 'BarcodeDetector' : 'jsQR' };
+    }).catch(function (e) { parar(); throw e; });
+  });
+}
+var ERR_CAM = { NotAllowedError: 'Has denegado el permiso de la cámara. Actívalo en los ajustes del navegador para esta página y recarga.', NotFoundError: 'No se ha encontrado ninguna cámara.', NotReadableError: 'La cámara la está usando otra aplicación.', SecurityError: 'El navegador bloquea la cámara en esta página.' };
+
+/* ---- Escáner ---- */
+function extraer(txt) { var s = String(txt || '').trim(), x = s.match(/[?&]c=([0-9a-fA-F]{32})(?:[&#]|$)/); if (x) return x[1].toLowerCase(); s = s.replace(/^TA27:/i, ''); return s; }
+function escaner(ses, token) {
+  var res = h('div', { class: 'res', role: 'status', 'aria-live': 'assertive' }, h('b', {}, 'Listo'), h('span', {}, token ? 'Registrando…' : 'Apunta al QR de la acreditación.'));
+  var video = h('video', { 'aria-label': 'Vista de la cámara', hidden: true }), est = h('p', { class: 'mu' }, 'Iniciando la cámara…');
+  var cont = h('p', { class: 'mu' }, ' '), lista = h('div'), cod = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'Código K7M2-9QXA', 'aria-label': 'Código de la acreditación' });
+  var ocupado = false;
+  function pintar(c, t, s, extra) { res.className = 'res ' + c; res.replaceChildren(h('b', {}, t), s ? h('span', {}, s) : '', extra || ''); }
+  function recarga() {
+    api('asistReciente', { ses: ses.id }).then(function (r) {
+      cont.textContent = 'Presentes: ' + r.pres + (r.insc !== null && r.insc !== undefined ? ' · Inscritos: ' + r.insc : '');
+      lista.replaceChildren.apply(lista, r.ult.map(function (x) { return h('div', { class: 'item' }, h('span', {}, h('b', {}, x.n), ' ', h('span', { class: 'mu' }, [x.c, x.h].filter(Boolean).join(' · '))), x.mio ? h('button', { class: 'sec sm', type: 'button', onclick: function () { if (!confirm('¿Anular el registro de ' + x.n + '?')) return; api('asistAnular', { id: x.id }).then(recarga, function (e) { if (!tratar(e)) alert(e.message); }); } }, 'Anular') : ''); }));
+    }, function (e) { tratar(e); });
+  }
+  function registrar(txt, forzar) {
+    var c = extraer(txt); if (!c || ocupado) return; ocupado = true; pintar('', 'Comprobando…', '');
+    api('asistEscanear', { ses: ses.id, cod: c, forzar: !!forzar }).then(function (x) {
+      var nom = x.alumno.a + ', ' + x.alumno.n, sub = [x.alumno.c, x.alumno.i].filter(Boolean).join(' · ');
+      if (x.res === 'OK') { pintar('ok', '✔ Registrado', nom + (sub ? ' · ' + sub : ''), x.sinInsc ? h('span', { class: 'mu' }, 'Sin inscripción previa (anotado).') : ''); try { navigator.vibrate && navigator.vibrate(80); } catch (e) {} recarga(); }
+      else if (x.res === 'YA') pintar('av', 'Ya estaba registrado/a', nom + (x.hora ? ' · a las ' + x.hora : ''));
+      else if (x.res === 'NOINSC') pintar('av', 'No figura inscrito/a en esta sesión', nom + (sub ? ' · ' + sub : ''), h('div', { class: 'fila' }, h('button', { class: 'sm', type: 'button', onclick: function () { ocupado = false; registrar(c, true); } }, 'Registrar de todos modos'), h('button', { class: 'sec sm', type: 'button', onclick: function () { pintar('', 'Listo', 'Apunta al QR de la acreditación.'); } }, 'Cancelar')));
+    }).catch(function (e) { if (!tratar(e)) pintar('er', 'No registrado', e.message); }).then(function () { ocupado = false; });
+  }
+  var f = h('form', { class: 'fila', onsubmit: function (ev) { ev.preventDefault(); var v = cod.value; cod.value = ''; registrar(v, false); } }, cod, h('button', { type: 'submit' }, 'Registrar'));
+  pantalla(h('div', { class: 'card' }, h('b', {}, ses.t), h('span', { class: 'mu' }, ses.hi + '–' + ses.hf + ' · ' + ses.au), cont), res, video, est, h('div', {}, h('label', {}, 'Si no se lee el QR, teclea el código'), f), lista,
+    h('div', { class: 'fila' }, h('button', { class: 'sec', type: 'button', onclick: sesiones }, 'Cambiar de sesión'), h('button', { class: 'sec', type: 'button', onclick: salir }, 'Cerrar sesión')));
+  recarga();
+  if (token) registrar(token, false);
+  var btnCam = h('button', { class: 'sec', type: 'button' }, 'Activar la cámara de esta página');
+  function arrancar() {
+    btnCam.hidden = true; video.hidden = false; est.textContent = 'Iniciando la cámara…';
+    iniciarCamara(video, function (t) { registrar(t, false); }).then(function (c) { cam = c; est.textContent = 'Apunta al QR de la acreditación (lector: ' + c.motor + ').'; }).catch(function (e) { video.hidden = true; btnCam.hidden = false; est.textContent = (ERR_CAM[e.name] || e.message) + (e.name ? ' [' + e.name + ']' : '') + ' Puedes teclear el código.'; });
+  }
+  btnCam.onclick = arrancar; est.before(btnCam);
+  if (token) { est.textContent = 'Para el siguiente alumno, lee su QR con la cámara normal del móvil o activa la cámara de esta página.'; } else arrancar();
+}
+
+if (S.tok) sesiones(); else login();
+})();
+</script>
+</body>
+</html>
