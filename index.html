@@ -33,10 +33,21 @@ video{width:100%;max-height:55vh;border-radius:14px;background:#000;object-fit:c
 .al{background:#fdecea;color:var(--er);padding:12px;border-radius:10px}
 [hidden]{display:none!important}
 .item{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--ln)}
+#carga{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.6);z-index:50}
+#carga[hidden]{display:none}
+.negras{display:flex;gap:10px;align-items:flex-end;padding:14px 22px;background:#fff;border-radius:16px;box-shadow:0 4px 18px rgba(10,40,45,.18)}
+.negra{width:26px;height:44px;fill:var(--bd);opacity:0;animation:nt 4s steps(1,end) infinite}
+.negra:nth-child(1){animation-name:n1}.negra:nth-child(2){animation-name:n2}.negra:nth-child(3){animation-name:n3}.negra:nth-child(4){animation-name:n4}
+@keyframes n1{0%{opacity:1}100%{opacity:1}}
+@keyframes n2{0%{opacity:0}25%{opacity:1}100%{opacity:1}}
+@keyframes n3{0%{opacity:0}50%{opacity:1}100%{opacity:1}}
+@keyframes n4{0%{opacity:0}75%{opacity:1}100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.negra{animation:none;opacity:1}}
 </style>
 </head>
 <body>
 <header><h1>Todo Amaniel · Escáner</h1><button class="sec sm" id="bAjustes" type="button">Ajustes</button></header>
+<div id="carga" hidden role="status" aria-label="Cargando"><div class="negras"><svg class="negra" viewBox="0 0 24 40" aria-hidden="true"><ellipse cx="9" cy="31" rx="7.5" ry="5.5" transform="rotate(-22 9 31)"/><rect x="15" y="3" width="2.6" height="28"/></svg><svg class="negra" viewBox="0 0 24 40" aria-hidden="true"><ellipse cx="9" cy="31" rx="7.5" ry="5.5" transform="rotate(-22 9 31)"/><rect x="15" y="3" width="2.6" height="28"/></svg><svg class="negra" viewBox="0 0 24 40" aria-hidden="true"><ellipse cx="9" cy="31" rx="7.5" ry="5.5" transform="rotate(-22 9 31)"/><rect x="15" y="3" width="2.6" height="28"/></svg><svg class="negra" viewBox="0 0 24 40" aria-hidden="true"><ellipse cx="9" cy="31" rx="7.5" ry="5.5" transform="rotate(-22 9 31)"/><rect x="15" y="3" width="2.6" height="28"/></svg></div></div>
 <main id="m"></main>
 <script>
 (function () {
@@ -60,15 +71,22 @@ function h(t, a) {
 }
 function plano(a) { return a.reduce(function (o, x) { return o.concat(Array.isArray(x) ? plano(x) : [x]); }, []); }
 function pantalla() { if (cam) { cam.parar(); cam = null; } m.replaceChildren.apply(m, plano([].slice.call(arguments)).filter(Boolean)); }
-function api(a, p) {
-  var estado = '';
+var PEND = 0;
+var CT = 0;
+function cargando(d) {
+  PEND = Math.max(0, PEND + d); var c = document.getElementById('carga'); if (c) c.hidden = PEND === 0;
+  clearTimeout(CT); if (PEND > 0) CT = setTimeout(function () { PEND = 0; var e = document.getElementById('carga'); if (e) e.hidden = true; }, 30000);   // por si una petición no responde nunca: no dejar la pantalla bloqueada
+}
+function api(a, p, silencio) {
+  var estado = ''; if (!silencio) cargando(1);
+  var fin = function () { if (!silencio) { cargando(-1); } };
   return fetch(S.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: a, p: p || {}, t: S.tok }), redirect: 'follow', credentials: 'omit' })
     .then(function (r) { estado = 'HTTP ' + r.status + (r.redirected ? ' (redirigida)' : ''); return r.text(); }, function (e) { throw new Error('No se puede conectar con la App (' + (e && e.message ? e.message : 'sin detalle') + '). Comprueba la conexión y la dirección en «Ajustes».'); })
     .then(function (t) {
       var o; try { o = JSON.parse(t); } catch (e) { throw new Error('La App no ha respondido como se esperaba (' + estado + '). Empieza por: «' + String(t).replace(/\s+/g, ' ').slice(0, 120) + '». Revisa la dirección en «Ajustes» y que la App esté publicada con acceso «Cualquier usuario».'); }
       if (!o || o.ok !== true) { var e = new Error((o && o.msg) || ('Respuesta inesperada de la App (' + estado + '): ' + String(t).replace(/\s+/g, ' ').slice(0, 160))); e.code = o && o.code; throw e; }
       return o.data;
-    });
+    }).then(function (d) { fin(); return d; }, function (e) { fin(); throw e; });
 }
 function salir() { S.tok = ''; S.ses = ''; S.rol = ''; LS.del('esc_tok'); LS.del('esc_ses'); LS.del('esc_rol'); login(); }
 function tratar(e) { if (e && e.code === 'SESION') { salir(); return true; } return false; }
@@ -180,7 +198,7 @@ function escaner(ses, token) {
   var ocupado = false;
   function pintar(c, t, s, extra) { res.className = 'res ' + c; res.replaceChildren(h('b', {}, t), s ? h('span', {}, s) : '', extra || ''); }
   function recarga() {
-    api('asistReciente', { ses: ses.id }).then(function (r) {
+    api('asistReciente', { ses: ses.id }, true).then(function (r) {
       cont.textContent = 'Presentes: ' + r.pres + (r.insc !== null && r.insc !== undefined ? ' · Inscritos: ' + r.insc : '');
       lista.replaceChildren.apply(lista, r.ult.map(function (x) { return h('div', { class: 'item' }, h('span', {}, h('b', {}, x.n), ' ', h('span', { class: 'mu' }, [x.c, x.h].filter(Boolean).join(' · '))), x.mio ? h('button', { class: 'sec sm', type: 'button', onclick: function () { if (!confirm('¿Anular el registro de ' + x.n + '?')) return; api('asistAnular', { id: x.id }).then(recarga, function (e) { if (!tratar(e)) alert(e.message); }); } }, 'Anular') : ''); }));
     }, function (e) { tratar(e); });
